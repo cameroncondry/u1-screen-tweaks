@@ -1,0 +1,33 @@
+{
+  "name": "tool-color-border",
+  "title": "Tool Color Border",
+  "version": "0.1.0",
+  "description": "Outlines the U1 touchscreen in the filament color of the tool that is printing, so you can tell from across the room which spool is in use.\n\nThe border comes on when a tool starts extruding, on the prime tower, the part or a start purge, and stays on through retractions and travel. It goes off at the next tool change and when the print stops, pauses or ends. The color is the one the U1 already has for that tool, from an RFID tag, a pick on the screen or the Spoolman helper.\n\nNothing is drawn outside a print, and the plugin puts back every pixel it covered whenever it stops, and a restart after a crash takes an old border down first.",
+  "tagline": "The screen edge shows the color of the tool that is printing.",
+  "category": "screen",
+  "channel": "experiment",
+  "printer_specific": true,
+  "source": "https://github.com/cameroncondry/u1-screen-tweaks",
+  "publisher": "PLACEHOLDER",
+  "author": "Cameron Condry",
+  "license": "https://github.com/cameroncondry/u1-screen-tweaks/blob/main/LICENSE",
+  "changelog": "doc/CHANGELOG.md",
+  "min_daemon_version": "0.14.0",
+  "attributions": "# Attributions - tool-color-border\n\n**Plugin author:** Cameron Condry\n\nNo third-party code ships in this package. It runs on the printer's own Python 3.11 standard library and reads the printer's state from Moonraker.\n",
+  "requires": {
+    "capabilities": ["klipper-generic"],
+    "variables": []
+  },
+  "permissions": ["managed-service"],
+  "install": {
+    "service": [
+      {
+        "name": "tool-color-border",
+        "command": "/usr/bin/python3",
+        "args": ["-u", "$BESPOK3D_PLUGINS/tool-color-border/files/bin/tool_color_border.py"],
+        "autostart": true
+      }
+    ]
+  },
+  "files": []
+}
