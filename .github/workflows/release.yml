@@ -1,0 +1,58 @@
+name: release
+
+# A version tag publishes one plugin as a GitHub release with its .b3 attached. A version ending in
+# -pre.N is a pre-release for testers and may be unsigned. Any other version is a full release and
+# fails without a signing key.
+on:
+  push:
+    tags:
+      - 'plugin-*-v*'
+
+jobs:
+  # The gate installs third-party tools, so it runs in its own job, away from the write token and the
+  # signing key.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Refuse a tag that does not match a manifest
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: sh scripts/tag_version_guard.sh "$RELEASE_TAG"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.11'
+
+      - name: Repo gate
+        run: bash scripts/check.sh
+
+  release:
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: Bespok3d/b3-builder@33d47fb3ea1ecfdec26df77d0fc8c3a0db962692 # v0.1.1
+        with:
+          managed-release: 'true'
+          unit: repo
+          atom-repo: ${{ github.repository }}
+          release-kind: ${{ contains(github.ref_name, '-pre.') && 'prerelease' || 'live' }}
+          require-signature: ${{ !contains(github.ref_name, '-pre.') }}
+          signing-key: ${{ secrets.REGISTRY_SIGNING_KEY }}

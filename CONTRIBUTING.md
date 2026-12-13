@@ -44,6 +44,20 @@ npm install --prefix ~/.b3-builder @bespok3d/builder@0.1.1
 ```
 
 Drag `dist/<name>-<version>.b3` onto the Bespok3d app window and install it. Installs are refused
-while a print is running. Bump the patch version for every build you put on a printer.
+while a print is running. Bump the version for every build you put on a
+printer: `-pre.1`, `-pre.2` and so on while testing.
 
 Open a pull request into `main`. Commits carry no `Signed-off-by` or other trailer.
+
+## Release
+
+A `plugin-<name>-v<version>` tag that matches the plugin's `manifest.json` runs the gate, builds the
+plugin and publishes a GitHub release with the `.b3` attached.
+
+- **Test build:** set the version to `<version>-pre.1` (then `-pre.2`, and so on). It becomes a
+  GitHub pre-release and may be unsigned. Keep its changes under the changelog heading of the version
+  it leads to.
+- **Full release:** drop the `-pre.N`. It needs the `REGISTRY_SIGNING_KEY` Actions secret.
+
+Neither one adds the plugin to the Bespok3d store. That step follows the
+[Bespok3d publishing guide](https://github.com/Bespok3d/b3-builder/blob/main/doc/publishing-a-plugin.md).

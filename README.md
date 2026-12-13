@@ -7,6 +7,16 @@ stock firmware from the Bespok3d app and uninstalls cleanly.
 | --- | --- |
 | [tool-color-border](tool-color-border/doc/README.md) | Outlines the screen in the active tool's filament color while that tool is printing |
 
+## Install
+
+1. Open [Releases](https://github.com/cameroncondry/u1-screen-tweaks/releases) and download the
+   `.b3` file under **Assets** of the newest release for the plugin.
+2. Drag the file onto the Bespok3d app window, pick your printer and install it. Installs are
+   refused while a print is running.
+
+A **Pre-release** is an unsigned test build, so the app shows an unknown publisher. Please
+report what you see in [Issues](https://github.com/cameroncondry/u1-screen-tweaks/issues).
+
 ## Layout
 
 ```text
@@ -27,7 +37,7 @@ adapter decides where those go, so an uninstall removes everything it added.
 ## Build and test
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the gate, the build and how to try a plugin on a printer.
-Releases will come from a `plugin-<name>-v<version>` tag once the release workflow is added.
+It also covers how a release is made.
 
 ## Licence
 
