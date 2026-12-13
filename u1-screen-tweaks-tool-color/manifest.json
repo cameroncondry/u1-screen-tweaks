@@ -1,0 +1,117 @@
+{
+  "name": "u1-screen-tweaks-tool-color",
+  "title": "U1 Screen Tweaks: Tool Color",
+  "version": "0.1.0-pre.9",
+  "description": "See the mounted tool's filament color during prints and pauses. Pick a style, thickness and speed, or turn off motion. Press **TEST_TOOL_COLORS** while idle to check each loaded tool.",
+  "tagline": "See which tool is mounted during a print.",
+  "category": "screen",
+  "channel": "experiment",
+  "printer_specific": true,
+  "source": "https://github.com/cameroncondry/u1-screen-tweaks",
+  "publisher": "PLACEHOLDER",
+  "author": "Cameron Condry",
+  "license": "https://github.com/cameroncondry/u1-screen-tweaks/blob/main/LICENSE",
+  "changelog": "doc/CHANGELOG.md",
+  "min_daemon_version": "0.14.0",
+  "attributions": "# Attributions - u1-screen-tweaks-tool-color\n\n**Plugin author:** Cameron Condry\n\nNo third-party code ships in this package. It runs on the printer's own Python 3.11 standard library\nand reads the printer's state from Moonraker.\n",
+  "requires": {
+    "capabilities": [
+      "klipper-generic"
+    ],
+    "variables": []
+  },
+  "config": [
+    {
+      "key": "TOOL_COLOR_STYLE",
+      "label": "Filament style",
+      "type": "select",
+      "options": [
+        "thread",
+        "smooth",
+        "loop",
+        "spool"
+      ],
+      "default": "thread",
+      "userEditable": true,
+      "scope": "printer",
+      "hint": "Thread twists, Smooth shines, Loop moves in both directions and Spool looks wound."
+    },
+    {
+      "key": "TOOL_COLOR_THICKNESS",
+      "label": "Filament thickness (pixels)",
+      "type": "number",
+      "default": 4,
+      "hint": "Use a whole number from 2 to 6. Anything else gives you 4 pixels.",
+      "userEditable": true,
+      "scope": "printer"
+    },
+    {
+      "key": "TOOL_COLOR_SPEED",
+      "label": "Animation speed",
+      "type": "select",
+      "options": [
+        "0.25x",
+        "1x",
+        "1.5x"
+      ],
+      "default": "1x",
+      "userEditable": true,
+      "scope": "printer"
+    },
+    {
+      "key": "TOOL_COLOR_DISABLE_ANIMATIONS",
+      "label": "Turn off animations",
+      "type": "toggle",
+      "default": false,
+      "onValue": "true",
+      "offValue": "false",
+      "hint": "Show the filament color without motion, even during a screen test.",
+      "userEditable": true,
+      "scope": "printer"
+    }
+  ],
+  "permissions": [
+    "klipper-config",
+    "managed-service",
+    "restart"
+  ],
+  "install": {
+    "place": [
+      {
+        "class": "klipper-config",
+        "src": "files/cfg/klipper/tool-color.cfg",
+        "name": "u1-screen-tweaks-tool-color.cfg"
+      },
+      {
+        "class": "klipper-config",
+        "src": "files/cfg/klipper/design-tests.cfg",
+        "name": "u1-screen-tweaks-tool-color-design-tests.cfg"
+      }
+    ],
+    "service": [
+      {
+        "name": "u1-screen-tweaks-tool-color",
+        "command": "/usr/bin/python3",
+        "args": [
+          "-u",
+          "$BESPOK3D_PLUGINS/u1-screen-tweaks-tool-color/files/bin/tool_color_border.py"
+        ],
+        "autostart": true
+      }
+    ],
+    "restart": [
+      "klipper"
+    ]
+  },
+  "macros": [
+    {
+      "name": "TEST_TOOL_COLORS",
+      "description": "Show each loaded tool (T0 to T3) for 3 seconds in your chosen style."
+    },
+    {
+      "name": "TEST_FILAMENT",
+      "description": "Compare four styles. Add MODE=motion to preview extrusion or STYLE=thread to try Thread."
+    }
+  ],
+  "files": []
+}

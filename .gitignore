@@ -1,0 +1,20 @@
+# Build output, never committed.
+dist/
+# Agent and maintainer scratch: deleted files go to _trash/, handoffs and design scratch to notes/.
+_trash/
+notes/
+.tmp/
+# Never commit a key.
+*.asc
+*.gpg
+*.key
+# Local tooling and caches. Python must never leave bytecode inside a plugin's files/ tree: the
+# builder packs files/ verbatim and the printer refuses a package with an unlisted member.
+.DS_Store
+.venv*/
+__pycache__/
+*.py[codz]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.idea/

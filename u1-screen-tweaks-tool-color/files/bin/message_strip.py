@@ -1,0 +1,37 @@
+"""Give the stock U1 message strip its full width, including when dimmed."""
+
+from bisect import bisect_left
+
+from filament import Filament
+from framebuffer import BYTES_PER_PIXEL, ROW_STRIDE, SCREEN_HEIGHT, Screen
+
+MESSAGE_TOP = 295
+MESSAGE_START = MESSAGE_TOP * ROW_STRIDE
+# The strand never reaches the rightmost column. Its background is black when
+# clear and uniformly gray during a message. Ignore the native alpha byte.
+PROBES = tuple(
+    (row + 1) * ROW_STRIDE - BYTES_PER_PIXEL
+    for row in (MESSAGE_TOP, (MESSAGE_TOP + SCREEN_HEIGHT) // 2, SCREEN_HEIGHT - 1)
+)
+
+
+def message_visible(screen: Screen) -> bool:
+    samples = [screen[start : start + 3] for start in PROBES]
+    for color in samples:
+        if color[0] and color[0] == color[1] == color[2] and samples.count(color) > 1:
+            return True
+    return False
+
+
+def visible_frame(
+    screen: Screen, strand: Filament, pixels: list[bytes]
+) -> tuple[bool, list[tuple[int, int]], list[bytes]]:
+    spans = strand.spans
+    if not message_visible(screen):
+        return False, spans, pixels
+
+    # Each strand span belongs to one row in screen order. Badge spans follow
+    # the strand in the list, even though the badge sits near the top.
+    badge_start = len(strand.lengths)
+    cutoff = bisect_left(spans, (MESSAGE_START, MESSAGE_START), hi=badge_start)
+    return True, spans[:cutoff] + spans[badge_start:], pixels[:cutoff] + pixels[badge_start:]
