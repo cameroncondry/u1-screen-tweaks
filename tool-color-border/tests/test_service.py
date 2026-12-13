@@ -100,6 +100,23 @@ def test_a_stop_during_crash_recovery_still_stops_the_service() -> None:
         assert STOP.restoring, "recovery must finish before the stop takes effect"
 
 
+def test_a_stop_during_the_start_up_check_restores_the_screen(
+    screen: bytearray, tmp_path: Path
+) -> None:
+    original = bytearray(screen)
+    record = RestoreRecord(tmp_path / "restore")
+    idle = PrinterStatus("standby", "extruder", 0.0, ["009639FF"] * 4)
+
+    def stop_mid_check(_seconds: float) -> None:
+        assert screen != original, "the check should be showing a color"
+        raise StopRequestedError("SIGTERM")
+
+    with pytest.raises(StopRequestedError):
+        serve(BorderPainter(screen, before_write=record.save), record, lambda: idle, stop_mid_check)
+    assert screen == original
+    assert not record.path.exists()
+
+
 @pytest.mark.parametrize("killed_after", ["first color", "tool change to a second color"])
 def test_a_restart_takes_down_a_border_a_killed_run_left(
     screen: bytearray, tmp_path: Path, killed_after: str

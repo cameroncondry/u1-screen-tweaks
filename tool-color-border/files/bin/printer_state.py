@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Ask Moonraker which tool is printing, and decide the border color or no border at all."""
 
+import http.client
 import json
 import string
 import urllib.request
@@ -19,6 +20,8 @@ RGBA_DIGITS = 8
 TOOL_INDEX = {"extruder": 0, "extruder1": 1, "extruder2": 2, "extruder3": 3}
 # Moonraker trusts loopback; a proxy from the environment must never sit in between.
 LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# Every way a read of the printer can fail. Each means "no border", never a crash.
+UNREADABLE_PRINTER = (OSError, http.client.HTTPException, ValueError, KeyError, TypeError)
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,10 @@ def tool_rgb(status: PrinterStatus) -> bytes | None:
     index = TOOL_INDEX.get(status.active_extruder)
     if index is None or index >= len(status.tool_colors):
         return None
-    rgba = status.tool_colors[index]
+    return rgb_from_rgba(status.tool_colors[index])
+
+
+def rgb_from_rgba(rgba: str) -> bytes | None:
     if len(rgba) != RGBA_DIGITS or any(digit not in string.hexdigits for digit in rgba):
         return None
     return bytes.fromhex(rgba[:6])

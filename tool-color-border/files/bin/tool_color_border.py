@@ -8,7 +8,6 @@ Only the first stop signal counts. If it arrives while the screen is being put b
 the screen is back and then stops the service; later signals are ignored.
 """
 
-import http.client
 import signal
 import sys
 import time
@@ -18,13 +17,13 @@ from types import FrameType
 
 from border import BorderPainter
 from framebuffer import UnexpectedScreenError, open_screen
-from printer_state import BorderDecision, PrinterStatus, read_status
+from install_check import show_install_check, wait_for_printer
+from printer_state import UNREADABLE_PRINTER, BorderDecision, PrinterStatus, read_status
 from restore_record import RestoreRecord
 
 PRINTING_POLL_SECONDS = 0.25
 IDLE_POLL_SECONDS = 1.0
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-UNREADABLE_PRINTER = (OSError, http.client.HTTPException, ValueError, KeyError, TypeError)
 
 
 class StopRequestedError(Exception):
@@ -93,6 +92,7 @@ def serve(
     decision = BorderDecision()
     shown: tuple[bytes | None, str | None] = (None, None)
     try:
+        show_install_check(painter, record, wait_for_printer(read, sleep, log), sleep, log)
         while True:
             wanted = wanted_rgb(decision, read)
             if wanted != shown:
