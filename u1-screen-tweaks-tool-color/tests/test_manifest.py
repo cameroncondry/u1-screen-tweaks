@@ -21,8 +21,8 @@ def test_the_service_runs_a_shipped_script_on_the_system_python() -> None:
 
 def test_the_manifest_asks_only_for_what_it_uses() -> None:
     assert MANIFEST["name"] == PLUGIN_DIR.name
-    assert MANIFEST["permissions"] == ["managed-service"]
-    assert "restart" not in MANIFEST["install"]
+    assert MANIFEST["permissions"] == ["klipper-config", "managed-service", "restart"]
+    assert MANIFEST["install"]["restart"] == ["klipper"]
     assert MANIFEST["publisher"] == "PLACEHOLDER"
     assert MANIFEST["files"] == []
     assert (PLUGIN_DIR / MANIFEST["changelog"]).is_file()

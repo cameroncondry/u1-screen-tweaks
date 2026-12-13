@@ -7,9 +7,9 @@ assistance; this file is the contract every assistant follows. Non-Claude tools 
 `AGENTS.md`.
 
 Safety stance: the screen belongs to Snapmaker's own interface. A plugin here draws only while its
-condition holds, plus at most one short, self-clearing check at start-up so a user can see it works.
-It puts back every pixel it covered when it stops for any reason, and draws nothing at all on a
-screen whose shape it was not measured on.
+condition holds, plus a short, self-clearing test a user starts with a button. It puts back every
+pixel it covered when it stops for any reason, and draws nothing at all on a screen whose shape it
+was not measured on.
 
 ## The model: a plugin declares WHAT, never HOW
 

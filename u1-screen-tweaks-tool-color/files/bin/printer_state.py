@@ -5,14 +5,18 @@
 import http.client
 import json
 import string
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
 MOONRAKER = "http://127.0.0.1:7125"
+TEST_MACRO = "gcode_macro _SCREEN_TEST"
 STATUS_QUERY = (
     "/printer/objects/query?print_stats=state&toolhead=extruder"
-    "&motion_report=live_extruder_velocity&print_task_config=filament_color_rgba"
+    "&extruder=real_extruder_stats&machine_state_manager=action_code"
+    "&motion_report=live_extruder_velocity&print_task_config=filament_color_rgba,filament_exist"
+    f"&{urllib.parse.quote(TEST_MACRO)}=presses,test"
 )
 REQUEST_TIMEOUT_SECONDS = 2.0
 RGBA_DIGITS = 8
@@ -21,7 +25,15 @@ TOOL_INDEX = {"extruder": 0, "extruder1": 1, "extruder2": 2, "extruder3": 3}
 # Moonraker trusts loopback; a proxy from the environment must never sit in between.
 LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 # Every way a read of the printer can fail. Each means "no border", never a crash.
-UNREADABLE_PRINTER = (OSError, http.client.HTTPException, ValueError, KeyError, TypeError)
+UNREADABLE_PRINTER = (
+    OSError,
+    http.client.HTTPException,
+    ValueError,
+    KeyError,
+    TypeError,
+    OverflowError,
+    RecursionError,
+)
 
 
 @dataclass(frozen=True)
@@ -30,15 +42,42 @@ class PrinterStatus:
     active_extruder: str
     extruder_velocity: float
     tool_colors: list[str]
+    tool_loaded: list[bool]
+    test_presses: int = 0
+    test_name: str = ""
+    mounted: str | None = None
+    action: int | None = None
+
+
+def mounted_tool(extruder: object) -> str | None:
+    """A parked U1 still names the last logical extruder. Only code 0 means mounted."""
+    if not isinstance(extruder, dict):
+        return None
+    match extruder.get("real_extruder_stats"):
+        case [str(name), code] if type(code) is int and code == 0 and name in TOOL_INDEX:
+            return name
+    return None
 
 
 def parse_status(reply: dict[str, Any]) -> PrinterStatus:
     status = reply["result"]["status"]
+    tools = status["print_task_config"]
+    manager = status.get("machine_state_manager")
+    action = manager.get("action_code") if isinstance(manager, dict) else None
+    macro = status.get(TEST_MACRO)
+    if not isinstance(macro, dict):
+        macro = {}
     return PrinterStatus(
+        mounted=mounted_tool(status.get("extruder")),
+        action=action if type(action) is int else None,
         print_state=str(status["print_stats"]["state"]),
         active_extruder=str(status["toolhead"]["extruder"]),
         extruder_velocity=float(status["motion_report"]["live_extruder_velocity"]),
-        tool_colors=[str(rgba) for rgba in status["print_task_config"]["filament_color_rgba"]],
+        tool_colors=[str(rgba) for rgba in tools["filament_color_rgba"]],
+        # Klipper answers null for a field it lacks. Only the test buttons need these.
+        tool_loaded=[loaded is True for loaded in tools["filament_exist"] or []],
+        test_presses=int(macro.get("presses") or 0),
+        test_name=str(macro.get("test") or ""),
     )
 
 
@@ -49,7 +88,7 @@ def read_status(moonraker: str = MOONRAKER) -> PrinterStatus:
 
 def tool_rgb(status: PrinterStatus) -> bytes | None:
     """The active tool's color as three bytes, from the U1's RRGGBBAA color for that tool."""
-    index = TOOL_INDEX.get(status.active_extruder)
+    index = TOOL_INDEX.get(status.mounted or "")
     if index is None or index >= len(status.tool_colors):
         return None
     return rgb_from_rgba(status.tool_colors[index])
@@ -62,21 +101,17 @@ def rgb_from_rgba(rgba: str) -> bytes | None:
 
 
 class BorderDecision:
-    """The border lights when the active tool first extrudes during a print and stays lit,
-    through retractions and travel, until another tool becomes active or the print stops."""
+    """Color follows the mounted tool throughout a job, including pauses."""
 
     def __init__(self) -> None:
         self.lit_extruder: str | None = None
         self.printing = False
 
-    def border_rgb(self, status: PrinterStatus) -> bytes | None:
-        self.printing = status.print_state == "printing"
-        if not self.printing:
+    def border_rgb(self, status: PrinterStatus | None) -> bytes | None:
+        self.printing = status is not None and status.print_state == "printing"
+        if status is None or status.print_state not in ("printing", "paused"):
             self.lit_extruder = None
             return None
-        if status.active_extruder != self.lit_extruder:
-            extruding = status.extruder_velocity > 0
-            self.lit_extruder = status.active_extruder if extruding else None
-        if self.lit_extruder is None:
-            return None
-        return tool_rgb(status)
+        rgb = tool_rgb(status)
+        self.lit_extruder = status.mounted if rgb is not None else None
+        return rgb

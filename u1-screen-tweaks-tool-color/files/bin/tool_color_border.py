@@ -12,17 +12,17 @@ import signal
 import sys
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from types import FrameType
 
 from border import BorderPainter
+from cadence import Cadence
 from framebuffer import UnexpectedScreenError, open_screen
-from install_check import show_install_check, wait_for_printer
-from printer_state import UNREADABLE_PRINTER, BorderDecision, PrinterStatus, read_status
+from playback import Display, Playback
+from printer_state import UNREADABLE_PRINTER, PrinterStatus, read_status
 from restore_record import RestoreRecord
 
-PRINTING_POLL_SECONDS = 0.25
-IDLE_POLL_SECONDS = 1.0
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
 
@@ -62,24 +62,12 @@ def log(message: str) -> None:
     print(message, flush=True)
 
 
-def wanted_rgb(
-    decision: BorderDecision, read: Callable[[], PrinterStatus]
-) -> tuple[bytes | None, str | None]:
-    """The color to show now and the reason there is none, if the printer could not be read."""
+def read_or_reason(read: Callable[[], PrinterStatus]) -> tuple[PrinterStatus | None, str | None]:
+    """The printer's status, or the reason there is none."""
     try:
-        return decision.border_rgb(read()), None
+        return read(), None
     except UNREADABLE_PRINTER as failure:
-        decision.lit_extruder = None
-        decision.printing = False
         return None, type(failure).__name__
-
-
-def show(painter: BorderPainter, record: RestoreRecord, rgb: bytes | None) -> None:
-    if rgb is not None:
-        painter.paint(rgb)
-        return
-    painter.restore()
-    record.clear()
 
 
 def serve(
@@ -87,31 +75,29 @@ def serve(
     record: RestoreRecord,
     read: Callable[[], PrinterStatus],
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
 ) -> None:
-    """Follow the printer until stopped. The finally block is the guarantee every exit takes."""
-    decision = BorderDecision()
-    shown: tuple[bytes | None, str | None] = (None, None)
-    try:
-        show_install_check(painter, record, wait_for_printer(read, sleep, log), sleep, log)
-        while True:
-            wanted = wanted_rgb(decision, read)
-            if wanted != shown:
-                log_change(wanted)
-                shown = wanted
-            show(painter, record, wanted[0])
-            sleep(PRINTING_POLL_SECONDS if decision.printing else IDLE_POLL_SECONDS)
-    finally:
-        with STOP.held_off():
-            painter.restore()
-            record.clear()
-
-
-def log_change(wanted: tuple[bytes | None, str | None]) -> None:
-    rgb, problem = wanted
-    if problem:
-        log(f"printer status unavailable ({problem}), border off")
-        return
-    log(f"border #{rgb.hex().upper()}" if rgb else "border off")
+    playback = Playback()
+    display = Display(painter, record)
+    cadence = Cadence(clock, sleep)
+    previous_problem = None
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        try:
+            while True:
+                pending = reader.submit(read_or_reason, read)
+                while (
+                    cadence.moving
+                    and not wait([pending], timeout=max(0, cadence.next_frame - clock())).done
+                ):
+                    cadence.frame(display, playback)
+                status, problem = pending.result()
+                if problem != previous_problem:
+                    log(f"printer status unavailable ({problem})" if problem else "printer back")
+                    previous_problem = problem
+                cadence.refresh(display, playback, status)
+        finally:
+            with STOP.held_off():
+                display.clear()
 
 
 def main() -> int:

@@ -2,8 +2,15 @@
 
 Ideas that are wanted but not built yet. Move an item into a plugin's changelog when it ships.
 
-## tool-color-border
+## Tool Color
 
-- **Animated border.** The proof of concept tried eleven animations; designs 9 (breathing comets)
-  and 11 (regenerating line) were the finalists, but neither felt right on the panel yet. 0.1.0 ships
-  a solid border. An animation needs a CPU measurement on the printer before it ships.
+- Explore matching animation speed to measured filament flow or toolhead speed.
+- Measure frame pacing, CPU and memory during a print before release.
+
+## Before submitting to Bespok3d
+
+Settle these while they're still easy to change. After that, a rename means a new plugin for everyone
+who installed the old one.
+
+- Plugin name and id: "U1 Screen Tweaks: Tool Color", `u1-screen-tweaks-tool-color`.
+- Macro names, since people may use them in their own G-code.

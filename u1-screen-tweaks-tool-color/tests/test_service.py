@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from border import BorderPainter
+from filament import Filament
 from framebuffer import (
     MEASURED_COLOR_LAYOUT,
     MEASURED_GEOMETRY,
@@ -21,7 +22,7 @@ from printer_state import PrinterStatus
 from restore_record import RestoreRecord
 from tool_color_border import STOP, StopRequestedError, serve
 
-LIT = PrinterStatus("printing", "extruder", 3.0, ["009639FF"] * 4)
+LIT = PrinterStatus("printing", "extruder", 3.0, ["009639FF"] * 4, [True] * 4, mounted="extruder")
 
 
 @pytest.fixture(autouse=True)
@@ -88,8 +89,12 @@ def test_a_second_stop_signal_cannot_cut_the_cleanup_short(
     record = RestoreRecord(tmp_path / "restore")
     printer = ScriptedPrinter(LIT, LIT)
     with pytest.raises(StopRequestedError):
-        serve(BorderPainter(stubborn_screen), record, printer.read,
-              lambda _: stop_when_script_ends(printer))
+        serve(
+            BorderPainter(stubborn_screen),
+            record,
+            printer.read,
+            lambda _: stop_when_script_ends(printer),
+        )
     assert stubborn_screen.signalled
     assert stubborn_screen == screen
 
@@ -100,37 +105,34 @@ def test_a_stop_during_crash_recovery_still_stops_the_service() -> None:
         assert STOP.restoring, "recovery must finish before the stop takes effect"
 
 
-def test_a_stop_during_the_start_up_check_restores_the_screen(
-    screen: bytearray, tmp_path: Path
-) -> None:
-    original = bytearray(screen)
-    record = RestoreRecord(tmp_path / "restore")
-    idle = PrinterStatus("standby", "extruder", 0.0, ["009639FF"] * 4)
-
-    def stop_mid_check(_seconds: float) -> None:
-        assert screen != original, "the check should be showing a color"
-        raise StopRequestedError("SIGTERM")
-
-    with pytest.raises(StopRequestedError):
-        serve(BorderPainter(screen, before_write=record.save), record, lambda: idle, stop_mid_check)
-    assert screen == original
-    assert not record.path.exists()
-
-
-@pytest.mark.parametrize("killed_after", ["first color", "tool change to a second color"])
+@pytest.mark.parametrize("killed_after", ["first color", "tool change", "design test"])
 def test_a_restart_takes_down_a_border_a_killed_run_left(
     screen: bytearray, tmp_path: Path, killed_after: str
 ) -> None:
     original = bytearray(screen)
     record = RestoreRecord(tmp_path / "restore")
     killed_run = BorderPainter(screen, before_write=record.save)
-    killed_run.paint(bytes.fromhex("009639"))
-    if killed_after == "tool change to a second color":
-        killed_run.paint(bytes.fromhex("D01010"))
+    label = "T0" if killed_after == "design test" else None
+    strand = Filament("smooth", 4, bytes(3), label)
+    killed_run.draw("first", strand.spans, strand.frame(0.1))
+    if killed_after == "tool change":
+        second = Filament("loop", 4, bytes.fromhex("D01010"), None)
+        killed_run.draw("second", second.spans, second.frame(0.3))
 
     assert record.recover(BorderPainter(screen))
     assert screen == original
     assert not record.recover(BorderPainter(screen))
+
+
+def test_a_record_this_version_cannot_read_is_dropped(screen: bytearray, tmp_path: Path) -> None:
+    original = bytearray(screen)
+    past_the_end = b"[[614396, 614404]]\n" + bytes(8) + bytes(original[-4:]) * 2
+    for unreadable in (b"\xff" * 45_904, b"[[0, 4]]\nshort", b"7\n", past_the_end):
+        record = RestoreRecord(tmp_path / "restore")
+        record.path.write_bytes(unreadable)
+        assert record.recover(BorderPainter(screen))
+        assert screen == original
+        assert not record.path.exists()
 
 
 def test_a_record_that_is_not_a_plain_file_is_never_trusted(

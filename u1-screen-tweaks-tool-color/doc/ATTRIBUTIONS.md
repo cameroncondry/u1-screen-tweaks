@@ -1,4 +1,4 @@
-# Attributions - tool-color-border
+# Attributions - u1-screen-tweaks-tool-color
 
 **Plugin author:** Cameron Condry
 
