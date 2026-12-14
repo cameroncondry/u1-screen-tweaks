@@ -112,12 +112,31 @@ Keep local builds in `dist/`. Don't commit them.
 
 ## Submit an Experiment preview
 
-Publishing on GitHub does not add the plugin to the Bespok3d store.
-Download the registration-atom artifact from the release run. Verify the
-public signing identity, root declaration, channel and release asset URL.
-Submit the finalized plugin entry to Bespok3d/main-index through a separate
-pull request targeting dev. Keep the channel set to `experiment`. Confirm
-the listing in Staging with Experiment enabled after the PR is merged.
-Keep promotion to Live separate.
-See the [Bespok3d publishing guide](https://github.com/Bespok3d/b3-builder/blob/dev/doc/publishing-a-plugin.md)
-for submission requirements.
+Publishing the signed GitHub prerelease doesn't list Tool Color in Bespok3d.
+The maintainer runs [Submit Tool Color to Staging](.github/workflows/register-staging.yml)
+separately. It uses the published catalog entry, so there's no need to
+rebuild the package, sign it again or edit the index by hand.
+
+1. Verify the signed release and public publisher identity. Use the
+   [B3 contributor instructions](https://github.com/Bespok3d/main-index/blob/dev/CONTRIBUTING.md)
+   to create a short-lived classic personal access token with only
+   `public_repo` and `workflow`. These scopes can write to public repos
+   you control, including workflows. Save it as the Actions secret
+   `CONTRIBUTOR_TOKEN` in the plugin repo. Keep it out of PRs and logs.
+2. In Actions, choose **Submit Tool Color to Staging**, then **Run workflow**.
+   Select `main` and enter the published version, including `-pre.N`.
+   Read the [Developer Certificate of Origin](https://developercertificate.org/).
+   Check the sign-off box only if you can make that certification.
+3. Review the resulting PR against `Bespok3d/main-index` on `dev`.
+   The B3 Action signs off the index commit under your GitHub identity and
+   pushes to a dedicated branch in your fork. A rerun can replace that
+   branch. Keep unrelated work off it. With a separate publisher repo,
+   only the generated Tool Color entry should change.
+4. Verify `submission-check`, revoke the temporary token and remove its
+   secret when done. After a maintainer merges and the index rebuilds,
+   check Bespok3d Staging with Experiment enabled. A local install can
+   remain visible independently of the store listing.
+
+This workflow cannot promote a release to Live. See the
+[B3 publishing guide](https://github.com/Bespok3d/b3-builder/blob/dev/doc/publishing-a-plugin.md)
+for the separate Live process.
