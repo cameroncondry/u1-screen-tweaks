@@ -1,0 +1,67 @@
+name: Submit Tool Color to Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Tool Color prerelease version
+        required: true
+        type: string
+        default: '0.1.0-pre.11'
+      signoff:
+        description: I certify the DCO and authorize a signed-off index commit and pull request
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-color-staging
+  cancel-in-progress: false
+
+jobs:
+  register:
+    if: github.repository == 'cameroncondry/u1-screen-tweaks' && github.ref == 'refs/heads/main' && github.actor == 'cameroncondry' && github.triggering_actor == github.actor && inputs.signoff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLUGIN: u1-screen-tweaks-tool-color
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      # Use the finalized public asset. Never submit a local build or sign again.
+      - name: Verify the published Experiment entry
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-pre\.[1-9][0-9]*$ ]] || exit 1
+          tag="plugin-${PLUGIN}-v${VERSION}"
+          asset="$PLUGIN.prerelease.atom.json"
+          package="$PLUGIN-$VERSION.b3"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          mkdir registration
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 60 \
+            "$base/$asset" -o "registration/$asset"
+          if [[ "$VERSION" == "0.1.0-pre.11" ]]; then
+            echo "ab5b848631e6cfa2678ac910770b3f1505135580590f1e11cd68865fb1ef9a29  registration/$asset" | shasum -a 256 -c
+          fi
+          jq -e --arg name "$PLUGIN" --arg version "$VERSION" --arg url "$base/$package" \
+            '.name == $name and .version == $version and .release_kind == "prerelease"
+             and .channel == "experiment" and .declares_root == true and .runas_classes == ["root"]
+             and .download_url == $url and (.publisher | ascii_downcase) == "3aeab17dd9172f71519a4d5f0a3f328cacba575a"' \
+            "registration/$asset" >/dev/null
+
+      - name: Open or update the index pull request against dev
+        uses: Bespok3d/main-index/.github/actions/register-atoms@1cef34979bcc94b3390b570eac698b1a0cea900a
+        with:
+          submission: pull-request
+          release-kind: prerelease
+          selected-ids: ${{ env.PLUGIN }}
+          atoms-dir: registration
+          contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
