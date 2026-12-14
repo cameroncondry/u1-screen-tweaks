@@ -53,23 +53,50 @@ class BorderPainter:
         self.under: list[bytearray] = []
         self.previous: list[bytes] = []
         self.requested: list[bytes] = []
+        self.probes: list[int] = []
+
+    def overwritten(self) -> bool:
+        """Sample both sides of the body as well as the header and foot between full reads."""
+        for index in self.probes:
+            start, end = self.spans[index]
+            if self.screen[start:end] != self.painted[index]:
+                return True
+        return False
 
     def _begin(self, key: object, spans: list[Span]) -> None:
-        self.restore()
         check_spans(spans, len(self.screen))
-        self.shown = key
+        kept = min(len(self.spans), len(spans))
+        if self.spans[:kept] != spans[:kept]:
+            kept = 0
+        self._restore_from(kept)
+        # A stop can interrupt any step. Drop paint before removing its
+        # coordinates and add paint only once its background is in place.
+        del self.painted[kept:]
         self.spans = spans.copy()
-        self.under = [bytearray(self.screen[start:end]) for start, end in spans]
-        self.painted = list(map(bytes, self.under))
+        # Most rows have adjacent left/right spans. Sample a pair at each height.
+        self.probes = [
+            index
+            for first in range(0, len(spans), 80)
+            for index in (first, first + 1)
+            if index < len(spans)
+        ]
+        if spans:
+            self.probes.append(len(spans) - 1)
+        del self.under[kept:]
+        self.under.extend(bytearray(self.screen[start:end]) for start, end in spans[kept:])
+        self.painted.extend(map(bytes, self.under[kept:]))
+        self.background = object()
+        self.requested = []
+        self.shown = key
 
     def draw(self, key: object, spans: list[Span], pixels: list[bytes]) -> None:
         """Spans have fixed geometry per key. Pixels are BGRA with ignored alpha."""
+        background = self.background
         if self.shown != key or not self.spans:
             self._begin(key, spans)
         if spans != self.spans or len(pixels) != len(spans):
             raise ValueError("frame geometry changed without a new key")
 
-        background = self.background
         pending = self.painted.copy()
         changed = {}
         for index, (start, end) in enumerate(spans):
@@ -102,9 +129,7 @@ class BorderPainter:
         painted[ALPHA] = current[ALPHA]
         return bytes(painted)
 
-    def _write(
-        self, index: int, sampled: bytes | bytearray, pending: bytes
-    ) -> None:
+    def _write(self, index: int, sampled: bytes | bytearray, pending: bytes) -> None:
         """A native redraw may have landed while the journal was being saved."""
         start, end = self.spans[index]
         current = self.screen[start:end]
@@ -119,7 +144,12 @@ class BorderPainter:
 
     def restore(self) -> None:
         """After an interrupted write, either frame may be visible in any pixel."""
-        for index, painted in enumerate(self.painted):
+        self._restore_from(0)
+        self._reset()
+
+    def _restore_from(self, first: int) -> None:
+        for index in range(first, len(self.painted)):
+            painted = self.painted[index]
             start, end = self.spans[index]
             current = self.screen[start:end]
             previous = self.previous[index] if self.previous else painted
@@ -130,4 +160,3 @@ class BorderPainter:
                     restored[color] = self.under[index][color]
             if restored != current:
                 self.screen[start:end] = restored
-        self._reset()

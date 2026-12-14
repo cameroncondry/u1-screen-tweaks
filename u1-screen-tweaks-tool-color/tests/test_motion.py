@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from playback import Playback
 from printer_state import PrinterStatus
+from screen_test import Step
 from settings import Settings
 
 MOUNTED = PrinterStatus(
@@ -23,7 +24,8 @@ def test_mount_flow_pause_and_dock() -> None:
             (replace(MOUNTED, print_state="paused", extruder_velocity=1), "steady"),
             (replace(MOUNTED, mounted=None, extruder_velocity=2), "off"),
             (replace(MOUNTED, mounted="extruder1", extruder_velocity=3), "steady"),
-            (replace(MOUNTED, print_state="complete"), "off"),
+            (replace(MOUNTED, print_state="complete"), "steady"),
+            (replace(MOUNTED, print_state="complete", mounted=None), "off"),
             (None, "off"),
         ]
     ):
@@ -51,3 +53,20 @@ def test_calibration_holds_across_strokes_only_after_real_flow() -> None:
         ):
             playback.update(replace(MOUNTED, action=action, extruder_velocity=flow), now)
             assert playback.visible and playback.visible.moving == (moving and not disabled)
+
+
+def test_manual_cleaning_and_feed_then_return_from_preview() -> None:
+    playback = Playback()
+    idle = replace(MOUNTED, print_state="standby", mounted="extruder1", active_extruder="extruder1")
+    pressed = replace(idle, test_name="motion:thread", test_presses=1)
+    steady = Step(None, bytes(3), "thread", False)
+    for now, reading, expected in [
+        (0, idle, steady),
+        (1, replace(idle, extruder_velocity=0.5), steady._replace(moving=True)),
+        (1.25, replace(idle, extruder_velocity=RESIDUE), steady),
+        (2, pressed, Step("T0", bytes.fromhex("009639"), "thread", True)),
+        (8, pressed, steady),
+        (9, replace(pressed, mounted=None), None),
+    ]:
+        playback.update(reading, now)
+        assert playback.visible == expected

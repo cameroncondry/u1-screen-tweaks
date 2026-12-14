@@ -1,9 +1,9 @@
 {
   "name": "u1-screen-tweaks-tool-color",
   "title": "U1 Screen Tweaks: Tool Color",
-  "version": "0.1.0-pre.9",
-  "description": "See the mounted tool's filament color during prints and pauses. Pick a style, thickness and speed, or turn off motion. Press **TEST_TOOL_COLORS** while idle to check each loaded tool.",
-  "tagline": "See which tool is mounted during a print.",
+  "version": "0.1.0-pre.11",
+  "description": "See the mounted tool's filament color on the U1 touchscreen, even in manual controls. The border moves as filament feeds. Pick a style, thickness and speed, or turn off motion. Press **TEST_TOOL_COLORS** while idle to check each loaded tool.",
+  "tagline": "See which tool is mounted on your U1.",
   "category": "screen",
   "channel": "experiment",
   "printer_specific": true,
@@ -12,7 +12,7 @@
   "author": "Cameron Condry",
   "license": "https://github.com/cameroncondry/u1-screen-tweaks/blob/main/LICENSE",
   "changelog": "doc/CHANGELOG.md",
-  "min_daemon_version": "0.14.0",
+  "min_daemon_version": "0.16.0",
   "attributions": "# Attributions - u1-screen-tweaks-tool-color\n\n**Plugin author:** Cameron Condry\n\nNo third-party code ships in this package. It runs on the printer's own Python 3.11 standard library\nand reads the printer's state from Moonraker.\n",
   "requires": {
     "capabilities": [
@@ -91,6 +91,7 @@
     "service": [
       {
         "name": "u1-screen-tweaks-tool-color",
+        "runas": "root",
         "command": "/usr/bin/python3",
         "args": [
           "-u",

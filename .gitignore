@@ -8,8 +8,8 @@ notes/
 *.asc
 *.gpg
 *.key
-# Local tooling and caches. Python must never leave bytecode inside a plugin's files/ tree: the
-# builder packs files/ verbatim and the printer refuses a package with an unlisted member.
+# Local tooling and caches.
+node_modules/
 .DS_Store
 .venv*/
 __pycache__/

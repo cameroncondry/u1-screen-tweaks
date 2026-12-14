@@ -27,11 +27,20 @@ def visible_frame(
     screen: Screen, strand: Filament, pixels: list[bytes]
 ) -> tuple[bool, list[tuple[int, int]], list[bytes]]:
     spans = strand.spans
-    if not message_visible(screen):
-        return False, spans, pixels
-
-    # Each strand span belongs to one row in screen order. Badge spans follow
-    # the strand in the list, even though the badge sits near the top.
+    # Keep the badge before the removable tail so the painter can retain every
+    # unaffected span across a message transition.
     badge_start = len(strand.lengths)
     cutoff = bisect_left(spans, (MESSAGE_START, MESSAGE_START), hi=badge_start)
-    return True, spans[:cutoff] + spans[badge_start:], pixels[:cutoff] + pixels[badge_start:]
+    kept = spans[:cutoff] + spans[badge_start:]
+    paint = pixels[:cutoff] + pixels[badge_start:]
+    if message_visible(screen):
+        return True, kept, paint
+    kept.extend(spans[cutoff:badge_start])
+    # The strand's fourth byte is zero until composition. Reserve the two
+    # measured stock grays here so even crash recovery recognizes a takeover.
+    # Other exact RGB collisions with native drawing remain ambiguous.
+    for line in pixels[cutoff:badge_start]:
+        paint.append(
+            line.replace(b"\x08" * 3, b"\x09\x08\x08").replace(b"\x0e" * 3, b"\x0f\x0e\x0e")
+        )
+    return False, kept, paint

@@ -4,6 +4,7 @@
 
 import http.client
 import json
+import math
 import string
 import urllib.parse
 import urllib.request
@@ -59,8 +60,23 @@ def mounted_tool(extruder: object) -> str | None:
     return None
 
 
+def tool_colors(value: object) -> list[str]:
+    """Preserve the slot positions. A malformed color cannot become another tool's color."""
+    if not isinstance(value, list):
+        raise ValueError("missing tool colors")
+    return [color if isinstance(color, str) else "" for color in value[: len(TOOL_INDEX)]]
+
+
+def velocity(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
+        raise ValueError("invalid extrusion speed")
+    return float(value)
+
+
 def parse_status(reply: dict[str, Any]) -> PrinterStatus:
     status = reply["result"]["status"]
+    if not isinstance(status, dict):
+        raise ValueError("invalid status")
     tools = status["print_task_config"]
     manager = status.get("machine_state_manager")
     action = manager.get("action_code") if isinstance(manager, dict) else None
@@ -72,8 +88,8 @@ def parse_status(reply: dict[str, Any]) -> PrinterStatus:
         action=action if type(action) is int else None,
         print_state=str(status["print_stats"]["state"]),
         active_extruder=str(status["toolhead"]["extruder"]),
-        extruder_velocity=float(status["motion_report"]["live_extruder_velocity"]),
-        tool_colors=[str(rgba) for rgba in tools["filament_color_rgba"]],
+        extruder_velocity=velocity(status["motion_report"]["live_extruder_velocity"]),
+        tool_colors=tool_colors(tools["filament_color_rgba"]),
         # Klipper answers null for a field it lacks. Only the test buttons need these.
         tool_loaded=[loaded is True for loaded in tools["filament_exist"] or []],
         test_presses=int(macro.get("presses") or 0),
@@ -101,7 +117,7 @@ def rgb_from_rgba(rgba: str) -> bytes | None:
 
 
 class BorderDecision:
-    """Color follows the mounted tool throughout a job, including pauses."""
+    """The mount sensor owns visibility, even on the manual controls screen."""
 
     def __init__(self) -> None:
         self.lit_extruder: str | None = None
@@ -109,7 +125,13 @@ class BorderDecision:
 
     def border_rgb(self, status: PrinterStatus | None) -> bytes | None:
         self.printing = status is not None and status.print_state == "printing"
-        if status is None or status.print_state not in ("printing", "paused"):
+        if status is None or status.print_state not in (
+            "standby",
+            "printing",
+            "paused",
+            "complete",
+            "cancelled",
+        ):
             self.lit_extruder = None
             return None
         rgb = tool_rgb(status)

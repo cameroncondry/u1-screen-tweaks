@@ -5,8 +5,9 @@
 import fcntl
 import mmap
 import struct
+import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 FRAMEBUFFER_DEVICE = Path("/dev/fb0")
@@ -34,12 +35,18 @@ def check_screen(screen_info: bytes, row_stride: int) -> None:
         raise UnexpectedScreenError("unexpected framebuffer size or depth")
     if struct.unpack_from("=9I", screen_info, 32) != MEASURED_COLOR_LAYOUT:
         raise UnexpectedScreenError("unexpected framebuffer color layout")
+    # fb_var_screeninfo.nonstd and .rotate are both zero for the stock layout.
+    if (
+        struct.unpack_from("=I", screen_info, 80)[0]
+        or struct.unpack_from("=I", screen_info, 136)[0]
+    ):
+        raise UnexpectedScreenError("nonstandard or rotated framebuffer")
     if row_stride != ROW_STRIDE:
         raise UnexpectedScreenError("unexpected framebuffer row length")
 
 
 @contextmanager
-def open_screen(
+def mapped_screen(
     device: Path = FRAMEBUFFER_DEVICE, row_stride_file: Path = ROW_STRIDE_FILE
 ) -> Iterator[mmap.mmap]:
     with open(device, "r+b", buffering=0) as framebuffer:
@@ -49,3 +56,22 @@ def open_screen(
         size = SCREEN_HEIGHT * ROW_STRIDE
         with mmap.mmap(framebuffer.fileno(), size, access=mmap.ACCESS_WRITE) as pixels:
             yield pixels
+
+
+@contextmanager
+def open_screen(
+    device: Path = FRAMEBUFFER_DEVICE, row_stride_file: Path = ROW_STRIDE_FILE
+) -> Iterator[mmap.mmap]:
+    """Retry transient device setup only. Never swallow exceptions from the running service."""
+    with ExitStack() as opened:
+        for delay in (0, 1, 2):
+            if delay:
+                time.sleep(delay)
+            try:
+                screen = opened.enter_context(mapped_screen(device, row_stride_file))
+                break
+            except (OSError, ValueError) as error:
+                reason = str(error)
+        else:
+            raise UnexpectedScreenError(f"screen unavailable: {reason}")
+        yield screen

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Cameron Condry
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Outline the U1 touchscreen in the active tool's color while that tool is printing.
+"""Show the mounted tool on the stock U1 touchscreen, including during manual work.
 
 Nothing is drawn unless every step succeeds. Any failure takes the border down, and every way the
 process can stop on its own (an error, a stop signal from the daemon) puts the screen back first.
@@ -12,7 +12,7 @@ import signal
 import sys
 import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from types import FrameType
 
@@ -85,12 +85,7 @@ def serve(
         try:
             while True:
                 pending = reader.submit(read_or_reason, read)
-                while (
-                    cadence.moving
-                    and not wait([pending], timeout=max(0, cadence.next_frame - clock())).done
-                ):
-                    cadence.frame(display, playback)
-                status, problem = pending.result()
+                status, problem = cadence.receive(pending, display, playback)
                 if problem != previous_problem:
                     log(f"printer status unavailable ({problem})" if problem else "printer back")
                     previous_problem = problem
