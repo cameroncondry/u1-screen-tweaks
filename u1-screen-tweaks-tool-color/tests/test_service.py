@@ -167,3 +167,24 @@ def test_only_the_measured_screen_is_drawn_on() -> None:
     ]:
         with pytest.raises(UnexpectedScreenError):
             check_screen(info, stride)
+
+
+@pytest.mark.parametrize("offset", [80, 136])
+def test_nonstandard_and_rotated_screens_are_rejected(offset: int) -> None:
+    info = bytearray(screen_info(MEASURED_GEOMETRY, MEASURED_COLOR_LAYOUT))
+    struct.pack_into("=I", info, offset, 1)
+    with pytest.raises(UnexpectedScreenError):
+        check_screen(bytes(info), ROW_STRIDE)
+
+
+def test_missing_device_stops_retrying(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from framebuffer import open_screen
+
+    delays: list[float] = []
+    monkeypatch.setattr("framebuffer.time.sleep", delays.append)
+    with (
+        pytest.raises(UnexpectedScreenError, match="unavailable"),
+        open_screen(tmp_path / "missing"),
+    ):
+        pytest.fail("an absent screen should not open")
+    assert delays == [1, 2]

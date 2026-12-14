@@ -1,0 +1,11 @@
+{
+  "name": "u1-screen-tweaks-gate",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@bespok3d/builder": "0.2.0",
+    "@bespok3d/tooling": "0.2.0"
+  }
+}

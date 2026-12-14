@@ -16,7 +16,7 @@ def status(state: str, extruder: str, velocity: float) -> PrinterStatus:
 
 # Each step: the printer's state, then the border color expected after it (None means no border).
 PRINT_STORIES = {
-    "idle printer draws nothing": [(status("standby", "extruder", 5.0), None)],
+    "manual controls show the mounted color": [(status("standby", "extruder", 0.0), RED)],
     "start gcode before the first extrusion": [(status("printing", "extruder", 0.0), RED)],
     "mounted color remains on at first extrusion": [
         (status("printing", "extruder", 0.0), RED),
@@ -33,13 +33,13 @@ PRINT_STORIES = {
         (status("printing", "extruder1", -2.0), GREEN),
         (status("printing", "extruder1", 4.0), GREEN),
     ],
-    "pause holds color and job end clears it": [
+    "pause and job end retain the color until docking": [
         (status("printing", "extruder", 3.0), RED),
         (status("paused", "extruder", 0.0), RED),
         (status("printing", "extruder", 0.0), RED),
         (status("printing", "extruder", 3.0), RED),
-        (status("cancelled", "extruder", 3.0), None),
-        (status("complete", "extruder", 3.0), None),
+        (status("cancelled", "extruder", 0.0), RED),
+        (status("complete", "extruder", 0.0), RED),
     ],
     "a tool without a usable color draws nothing": [(status("printing", "extruder3", 2.0), None)],
     "an extruder that is not a tool draws nothing": [
@@ -106,3 +106,23 @@ def test_a_missing_test_button_leaves_the_print_border_working() -> None:
     assert parse_status(reply).test_presses == 0
     with pytest.raises(KeyError):
         parse_status({"result": {"status": {}}})
+
+
+@pytest.mark.parametrize("malformed", [[12345678], {"12345678": True}, "12345678", None])
+def test_malformed_color_cannot_light_the_ring(malformed: object) -> None:
+    reply = {
+        "result": {
+            "status": {
+                "print_stats": {"state": "standby"},
+                "extruder": {"real_extruder_stats": ["extruder", 0]},
+                "toolhead": {"extruder": "extruder"},
+                "motion_report": {"live_extruder_velocity": 0},
+                "print_task_config": {"filament_color_rgba": malformed, "filament_exist": [True]},
+            }
+        }
+    }
+    if isinstance(malformed, list):
+        assert BorderDecision().border_rgb(parse_status(reply)) is None
+    else:
+        with pytest.raises(ValueError):
+            parse_status(reply)

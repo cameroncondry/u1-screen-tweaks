@@ -1,8 +1,7 @@
 name: release
 
-# A version tag publishes one plugin as a GitHub release with its .b3 attached. A version ending in
-# -pre.N is a pre-release for testers and may be unsigned. Any other version is a full release and
-# fails without a signing key.
+# A version tag publishes one signed plugin on GitHub. The maintainer reviews and submits
+# the finalized atom separately. A prerelease goes to Staging when that submission merges.
 on:
   push:
     tags:
@@ -18,7 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
           persist-credentials: false
 
       - name: Refuse a tag that does not match a manifest
@@ -34,6 +32,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install the pinned gate tools and builder
+        run: npm ci --ignore-scripts
+
       - name: Repo gate
         run: bash scripts/check.sh
 
@@ -48,11 +49,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: Bespok3d/b3-builder@33d47fb3ea1ecfdec26df77d0fc8c3a0db962692 # v0.1.1
+      - name: Require the tagged commit to be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
+      - uses: Bespok3d/b3-builder@3109bfa4dbded003ec4f7bb47846df6125f0027d # v0.2.0
+        id: release
         with:
           managed-release: 'true'
           unit: repo
           atom-repo: ${{ github.repository }}
-          release-kind: ${{ contains(github.ref_name, '-pre.') && 'prerelease' || 'live' }}
-          require-signature: ${{ !contains(github.ref_name, '-pre.') }}
+          release-kind: ${{ (endsWith(github.ref_name, '-pre') || contains(github.ref_name, '-pre.')) && 'prerelease' || 'live' }}
+          require-signature: 'true'
           signing-key: ${{ secrets.REGISTRY_SIGNING_KEY }}
+
+      - name: Keep the published atom for manual registration
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registration-atom
+          path: dist/registration/${{ steps.release.outputs.selected-ids }}.${{ steps.release.outputs.release-kind }}.atom.json
+          if-no-files-found: error

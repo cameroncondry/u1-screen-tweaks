@@ -113,12 +113,21 @@ def test_disabled_renders_once_even_on_retraction(screen: bytearray, tmp_path: P
 def test_macro_contract() -> None:
     plugin = Path(__file__).resolve().parents[1]
     macros = configparser.ConfigParser(interpolation=None)
-    macros.read(sorted((plugin / "files/cfg/klipper").glob("*.cfg")))
+    manifest = json.loads((plugin / "manifest.json").read_text())
+    placements = manifest["install"]["place"]
+    assert all(place["class"] == "klipper-config" for place in placements)
+    assert sorted(place["name"] for place in placements) == [
+        f"{plugin.name}-design-tests.cfg",
+        f"{plugin.name}.cfg",
+    ]
+    for place in placements:
+        source = Path(place["src"])
+        assert source.parent == Path("files/cfg/klipper") and source.suffix == ".cfg"
+        macros.read_string((plugin / source).read_text(), source=place["src"])
     shared = macros[TEST_MACRO]
     assert (shared["variable_presses"], shared["variable_test"]) == ("0", '""')
-    names = {
-        macro["name"] for macro in json.loads((plugin / "manifest.json").read_text())["macros"]
-    }
+    names = {macro["name"] for macro in manifest["macros"]}
+    assert set(macros.sections()) == {TEST_MACRO, *("gcode_macro " + name for name in names)}
     assert "Watch the edge of the touchscreen." in shared["gcode"]
     assert names == {"TEST_TOOL_COLORS", "TEST_FILAMENT"}
     assert all("_SCREEN_TEST TEST=" in macros["gcode_macro " + name]["gcode"] for name in names)

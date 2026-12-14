@@ -54,6 +54,10 @@ class Preview:
             return False
         return status.test_presses > earlier
 
+    def expires(self) -> float:
+        """Allow the display clock to end a test even if the next status read stalls."""
+        return self.started + len(self.steps) * SECONDS_PER_STEP if self.steps else float("inf")
+
     def current(self, now: float) -> Step | None:
         index = int((now - self.started) / SECONDS_PER_STEP)
         if index >= len(self.steps):
